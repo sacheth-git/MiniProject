@@ -24,6 +24,9 @@ def _isolate_file_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
     rs.STORE = tmp_path_factory.mktemp("resumes")
     bi.IMPORT_DIR = tmp_path_factory.mktemp("imports")
     bi.RUN_INLINE = True  # shared in-memory SQLite connection: no background thread in tests
+    import app.campus.outreach as outreach
+
+    outreach.RUN_INLINE = True
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { Plus, Trash2 } from "lucide-react";
-import { tpo, type DriveInput, type DriveSkill, type Rules } from "../../lib/tpo";
+import { outreach, tpo, type DriveInput, type DriveSkill, type JdAnalysis, type Rules } from "../../lib/tpo";
 import { ErrorNote, PageLoading } from "../../components/ui";
+import { JdAnalysisPanel } from "./JdAnalysis";
 
 const BRANCHES = ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AIML", "ISE"];
 const STEPS = ["Job description", "Skills", "Eligibility", "Rounds and dates"] as const;
@@ -44,6 +45,36 @@ export function DriveEditorPage() {
       setStep(1);
     },
   });
+  const [analysis, setAnalysis] = useState<JdAnalysis | null>(null);
+  const analyze = useMutation({
+    mutationFn: () => outreach.analyzeJd(jdFile, jdFile ? null : d.jd_text),
+    onSuccess: setAnalysis,
+  });
+  // Fill the form with what the JD states; leave everything it doesn't state as it is.
+  const applyAnalysis = (a: JdAnalysis) => {
+    const r = a.rules;
+    setD((x) => ({
+      ...x,
+      company: a.company ?? x.company,
+      role: a.role ?? x.role,
+      location: a.location ?? x.location,
+      jd_text: a.description || x.jd_text,
+      deadline: a.deadline ? new Date(`${a.deadline}T23:59:00+05:30`).toISOString() : x.deadline,
+      skills: [...a.skills.required, ...a.skills.preferred].map(({ group: _g, ...s }) => s),
+      rules: {
+        ...x.rules,
+        allowed_branches: r.allowed_branches.length ? r.allowed_branches : x.rules.allowed_branches,
+        batch_years: r.batch_years.length ? r.batch_years : x.rules.batch_years,
+        min_cgpa: r.min_cgpa ?? x.rules.min_cgpa,
+        max_active_backlogs: r.max_active_backlogs ?? x.rules.max_active_backlogs,
+        max_history_backlogs: r.max_history_backlogs ?? x.rules.max_history_backlogs,
+        min_tenth: r.min_tenth ?? x.rules.min_tenth,
+        min_twelfth: r.min_twelfth ?? x.rules.min_twelfth,
+      },
+    }));
+    setAnalysis(null);
+    setStep(1);
+  };
   const save = useMutation({
     mutationFn: async () => {
       const body = { ...d, deadline: d.deadline || null, location: d.location || null };
@@ -102,16 +133,22 @@ export function DriveEditorPage() {
                 </select>
               </Field>
             </div>
-            <Field label="Job description (paste it, or upload a PDF / text file below)" id="jd">
+            <Field label="Job description (paste it, or upload a PDF, DOCX or text file below)" id="jd">
               <textarea id="jd" className="input min-h-56" value={d.jd_text} onChange={(e) => set({ jd_text: e.target.value })} />
             </Field>
-            <input type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-label="JD file" className="block text-sm" onChange={(e) => setJdFile(e.target.files?.[0] ?? null)} />
-            <div className="flex gap-2">
-              <button className="btn-primary" disabled={!canNext || (!jdFile && d.jd_text.trim().length < 30) || extract.isPending} onClick={() => extract.mutate()}>
+            <input type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" aria-label="JD file" className="block text-sm" onChange={(e) => setJdFile(e.target.files?.[0] ?? null)} />
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={(!jdFile && d.jd_text.trim().length < 30) || analyze.isPending} onClick={() => analyze.mutate()}>
+                {analyze.isPending ? "Analysing JD" : "Analyse JD"}
+              </button>
+              <button className="btn-secondary" disabled={!canNext || (!jdFile && d.jd_text.trim().length < 30) || extract.isPending} onClick={() => extract.mutate()}>
                 {extract.isPending ? "Reading JD" : "Extract skills"}
               </button>
               {editing && <button className="btn-secondary" onClick={() => setStep(1)}>Keep current skills</button>}
             </div>
+            <p className="text-xs muted">Analyse JD reads the company, role, location, deadline, eligibility criteria and skills, and fills this form after you check them.</p>
+            {analyze.error && <ErrorNote error={analyze.error} />}
+            {analysis && <JdAnalysisPanel a={analysis} onUse={() => applyAnalysis(analysis)} />}
             {extract.error && <ErrorNote error={extract.error} />}
           </>
         )}
@@ -160,7 +197,7 @@ export function DriveEditorPage() {
             <fieldset>
               <legend className="label">Allowed branches (none ticked = all)</legend>
               <div className="flex flex-wrap gap-2">
-                {BRANCHES.map((b) => {
+                {[...BRANCHES, ...d.rules.allowed_branches.filter((b) => !BRANCHES.includes(b))].map((b) => {
                   const on = d.rules.allowed_branches.includes(b);
                   return (
                     <label key={b} className={`btn-secondary h-8 cursor-pointer ${on ? "border-brand-500 text-brand-700 dark:text-brand-200" : ""}`}>

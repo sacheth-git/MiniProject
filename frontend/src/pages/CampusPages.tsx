@@ -128,6 +128,8 @@ export function CampusDrivePage() {
       )}
       {d.offer && d.offer.status !== "pending" && <Chip tone={d.offer.status === "accepted" ? "green" : "slate"}>Offer {d.offer.status}</Chip>}
 
+      <InvitationBanner driveId={id} applied={d.applied} onApplied={() => qc.invalidateQueries({ queryKey: ["campus", "drive", id] })} />
+
       {!d.eligible && (
         <section className="card border-rose-200 p-4 dark:border-rose-900">
           <h2 className="text-sm font-semibold">Why you can't apply</h2>
@@ -184,6 +186,41 @@ export function CampusDrivePage() {
         <p className="mt-3 text-xs muted">Rounds: {d.rounds.join(" → ") || "-"}</p>
       </section>
     </div>
+  );
+}
+
+/** Shown when the placement office invited this student to apply (after their approval and email). */
+function InvitationBanner({ driveId, applied, onApplied }: { driveId: string; applied: boolean; onApplied: () => void }) {
+  const qc = useQueryClient();
+  const inv = useQuery({ queryKey: ["campus", "invitations"], queryFn: campus.invitations });
+  const respond = useMutation({
+    mutationFn: (action: "apply" | "decline") => campus.respondInvitation(driveId, action),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["campus", "invitations"] });
+      qc.invalidateQueries({ queryKey: ["campus", "drives"] });
+      qc.invalidateQueries({ queryKey: ["tracker"] });
+      onApplied();
+    },
+  });
+  const mine = inv.data?.find((x) => x.drive_id === driveId);
+  if (!mine) return null;
+  const response = applied ? "applied" : mine.response;
+  return (
+    <section className="card border-brand-200 p-5 dark:border-slate-700" aria-labelledby="inv-h">
+      <h2 id="inv-h" className="section-title">Your placement office invited you to apply</h2>
+      <p className="mt-1 text-sm muted">
+        Based on the eligibility rules and your resume, you are invited to apply for this drive. This is an invitation, not a selection.
+      </p>
+      {response === "none" ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="btn-primary" disabled={respond.isPending} onClick={() => respond.mutate("apply")}>Apply</button>
+          <button className="btn-secondary" disabled={respond.isPending} onClick={() => respond.mutate("decline")}>Not interested</button>
+        </div>
+      ) : (
+        <p className="mt-3"><Chip tone={response === "applied" ? "green" : "slate"}>{response === "applied" ? "You applied" : "You declined"}</Chip></p>
+      )}
+      {respond.error && <div className="mt-2"><ErrorNote error={respond.error} /></div>}
+    </section>
   );
 }
 

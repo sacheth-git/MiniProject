@@ -8,8 +8,9 @@ import { Chip, ErrorNote, PageError, PageHeader, PageLoading, ScoreBar, Spinner 
 import { pay, STATUS_TONE, TYPE_LABEL } from "./DrivesPage";
 import { OffersTab, RoundsTab } from "./RoundsOffers";
 import { ShareLinks } from "./ShareLinks";
+import { OutreachTab } from "./OutreachTab";
 
-const TABS = ["Shortlist", "Rounds", "Offers", "Eligibility", "Export"] as const;
+const TABS = ["Shortlist", "Invite students", "Rounds", "Offers", "Eligibility", "Export"] as const;
 type Tab = (typeof TABS)[number];
 
 export function DriveDetailPage() {
@@ -43,6 +44,7 @@ export function DriveDetailPage() {
         ))}
       </div>
       {tab === "Shortlist" && <ShortlistTab id={d.id} />}
+      {tab === "Invite students" && <OutreachTab drive={d} />}
       {tab === "Rounds" && <RoundsTab id={d.id} />}
       {tab === "Offers" && <OffersTab id={d.id} defaultCtc={d.ctc_lpa} />}
       {tab === "Eligibility" && <EligibilityTab id={d.id} />}

@@ -371,6 +371,131 @@ export const campus = {
   notifications: () => call<{ unread: number; items: NotificationItem[] }>("/student/notifications"),
   markRead: (ids?: number[]) => call<{ marked: number }>("/student/notifications/read", json("POST", ids ?? [])),
   tracker: () => call<TrackerItem[]>("/student/tracker"),
+  invitations: () => call<Invitation[]>("/student/invitations"),
+  respondInvitation: (driveId: string, action: "apply" | "decline") =>
+    call<{ drive_id: string; response: string }>(`/student/invitations/${driveId}/respond`, json("POST", { action })),
+};
+
+// ---------------- placement outreach (JD -> filter -> resumes -> approval -> invitations) ----------------
+
+export interface JdSkill extends DriveSkill { group: string }
+export interface JdAnalysis {
+  company: string | null;
+  role: string | null;
+  job_title: string | null;
+  location: string | null;
+  deadline: string | null;
+  description: string;
+  academic: {
+    min_cgpa: number | null; branches: string[] | null; graduation_years: number[] | null; max_active_backlogs: number | null;
+    max_history_backlogs: number | null; min_tenth: number | null; min_twelfth: number | null; other_conditions: string[];
+  };
+  unspecified: string[];
+  notes: string[];
+  skills: { required: JdSkill[]; preferred: JdSkill[] };
+  skill_groups: Record<string, { required: string[]; preferred: string[] }>;
+  rules: Omit<Rules, "custom_rules">;
+  filename: string | null;
+}
+
+export type StepState = "done" | "running" | "todo" | "pending" | "failed" | "cancelled" | "skipped";
+export interface OutreachSummary {
+  id: string;
+  drive_id: string;
+  company: string;
+  role: string;
+  drive_status: string | null;
+  status: "filtered" | "processing" | "matched" | "approved" | "dispatching" | "dispatched" | "cancelled" | "failed";
+  message: string;
+  stats: Partial<Record<
+    "total" | "eligible" | "ineligible" | "needs_verification" | "resumes_total" | "resumes_done" | "processed" | "missing" |
+    "failed" | "high" | "medium" | "low" | "included" | "already_invited" | "emails_sent" | "emails_failed", number>>;
+  high_cutoff: number;
+  medium_cutoff: number;
+  include_bands: ("high" | "medium" | "low")[];
+  auto_remind: boolean;
+  steps: { key: string; label: string; state: StepState; detail?: string | null }[];
+  responses: { applied: number; declined: number; none: number };
+  provider_configured: boolean;
+  created_at: string;
+  processed_at: string | null;
+  approved_at: string | null;
+  dispatched_at: string | null;
+}
+export interface OutreachRow {
+  rank: number;
+  student_id: string;
+  name: string;
+  email: string;
+  roll_no?: string | null;
+  branch?: string | null;
+  batch_year?: number | null;
+  cgpa?: number | null;
+  active_backlogs?: number | null;
+  academic_status: "eligible" | "ineligible" | "needs_verification";
+  academic_reasons: string[];
+  resume_status: "pending" | "processed" | "missing" | "failed" | "password_protected" | "unsupported" | "skipped";
+  resume_error: string;
+  suitability: number | null;
+  band: "high" | "medium" | "low" | null;
+  required_match_pct: number | null;
+  preferred_match_pct: number | null;
+  project_relevance: number | null;
+  experience_relevance: number | null;
+  matched_required: string[];
+  missing_required: string[];
+  projects: string[];
+  internships: number;
+  included: boolean;
+  email_status: "not_sent" | "sent" | "failed";
+  email_error: string;
+  email_sent_at: string | null;
+  reminders_sent: number;
+  response: "none" | "applied" | "declined";
+  responded_at: string | null;
+}
+export interface OutreachPreview {
+  recipients: number;
+  samples: { to: string; name: string; subject: string; body: string }[];
+  provider_configured: boolean;
+  subject_template: string;
+  body_template: string;
+  placeholders: string[];
+}
+export interface Invitation {
+  drive_id: string;
+  company: string;
+  role: string;
+  deadline: string | null;
+  invited_at: string;
+  response: "none" | "applied" | "declined";
+  responded_at: string | null;
+}
+export type OutreachView = "all" | "eligible" | "ineligible" | "needs_verification" | "final" | "high" | "medium" | "other" | "missing" | "failed" | "invited";
+
+export const outreach = {
+  analyzeJd: (file: File | null, text: string | null) => {
+    const fd = new FormData();
+    if (file) fd.append("file", file);
+    if (text) fd.append("text", text);
+    return call<JdAnalysis>("/tpo/jd/analyze", { method: "POST", body: fd });
+  },
+  latest: (driveId: string) => call<OutreachSummary | null>(`/tpo/drives/${driveId}/outreach`),
+  start: (driveId: string, requirements: Record<string, unknown> | null) =>
+    call<OutreachSummary>(`/tpo/drives/${driveId}/outreach`, json("POST", { requirements })),
+  get: (id: string) => call<OutreachSummary>(`/tpo/outreach/${id}`),
+  students: (id: string, view: OutreachView) => call<OutreachRow[]>(`/tpo/outreach/${id}/students?view=${view}`),
+  process: (id: string) => call<OutreachSummary>(`/tpo/outreach/${id}/process`, { method: "POST" }),
+  settings: (id: string, body: Partial<Pick<OutreachSummary, "high_cutoff" | "medium_cutoff" | "include_bands" | "auto_remind">> & { email_subject?: string; email_body?: string }) =>
+    call<OutreachSummary>(`/tpo/outreach/${id}/settings`, json("PATCH", body)),
+  include: (id: string, studentId: string, included: boolean) =>
+    call<OutreachSummary>(`/tpo/outreach/${id}/students/${studentId}`, json("PATCH", { included })),
+  preview: (id: string) => call<OutreachPreview>(`/tpo/outreach/${id}/preview`),
+  approve: (id: string) => call<OutreachSummary>(`/tpo/outreach/${id}/approve`, { method: "POST" }),
+  cancel: (id: string) => call<OutreachSummary>(`/tpo/outreach/${id}/cancel`, { method: "POST" }),
+  dispatch: (id: string) => call<OutreachSummary>(`/tpo/outreach/${id}/dispatch`, { method: "POST" }),
+  remind: (id: string) => call<{ sent: number; skipped: number }>(`/tpo/outreach/${id}/remind`, { method: "POST" }),
+  resumePath: (id: string, studentId: string) => `/tpo/outreach/${id}/students/${studentId}/resume`,
 };
 
 // ---------------- analytics & share links (TPO) ----------------

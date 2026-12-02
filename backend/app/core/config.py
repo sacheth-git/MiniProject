@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_from: str = "noreply@skillmatch.local"
+    # Placement outreach emails link here (the student portal). Set to the public site when deployed.
+    app_public_url: str = "http://127.0.0.1:5173"
+    outreach_max_reminders: int = 2
 
     def source_keys_status(self) -> dict[str, bool]:
         """Which keyed sources are configured (never exposes the values)."""

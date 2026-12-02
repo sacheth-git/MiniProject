@@ -39,6 +39,16 @@ def link_check_job() -> None:
         http.close()
 
 
+def outreach_reminder_job() -> None:
+    """Placement outreach: remind invited students who have not answered (max 2, 24 h apart, before the deadline)."""
+    from app.campus.outreach import due_reminders
+
+    try:
+        due_reminders()
+    except Exception:
+        log.exception("Outreach reminder job failed")
+
+
 def deadline_job() -> None:
     from app.campus.lifecycle import deadline_reminders
 
@@ -59,6 +69,7 @@ def start_scheduler(ingest_hours: int = 12) -> BackgroundScheduler:
     sched.add_job(ingest_job, IntervalTrigger(hours=ingest_hours), id="ingest", replace_existing=True)
     sched.add_job(link_check_job, CronTrigger(hour=2, minute=30), id="link_check", replace_existing=True)
     sched.add_job(deadline_job, IntervalTrigger(hours=1), id="deadline_reminders", replace_existing=True)
+    sched.add_job(outreach_reminder_job, IntervalTrigger(hours=6), id="outreach_reminders", replace_existing=True)
     sched.start()
     _scheduler = sched
     log.info("Scheduler started: ingest every %dh, link check daily 02:30 IST", ingest_hours)
